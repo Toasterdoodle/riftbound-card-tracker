@@ -1,4 +1,4 @@
-import {catalogIndex,parseList,compare} from './decklist.js'
+import {catalogIndex,parseList,parseCollection,compare} from './decklist.js?v=bulk'
 const cards=await (await fetch('cards.json')).json()
 const lookupIndex=catalogIndex(cards)
 const byId=new Map(cards.map(c=>[c.id,c]))
@@ -12,7 +12,7 @@ const $=s=>document.querySelector(s), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const icon=n=>n?'<svg aria-hidden="true"><use href="assets/icons.svg#'+n+'"/></svg>':''
 const btn=(action,label,n='',cls='',title='',disabled=false)=>`<button data-a="${action}" class="${cls}" ${title?'aria-label="'+title+'" title="'+title+'"':''} ${disabled?'disabled':''}>${icon(n)}${label}</button>`
-const img=id=>`<img loading="lazy" alt="${esc(byId.get(id).name)}" src="${sample.includes(id)?'art/'+id+'.jpg':esc(byId.get(id).img)}">`
+const img=id=>`<img class="${byId.get(id).type==='Battlefield'?'battlefield':''}" loading="lazy" alt="${esc(byId.get(id).name)}" src="${sample.includes(id)?'art/'+id+'.jpg':esc(byId.get(id).img)}">`
 const cardCount=n=>n+' card'+(n===1?'':'s')
 const sum=obj=>Object.values(obj).reduce((a,b)=>a+b,0)
 const used=id=>db.decks.reduce((n,d)=>n+(d.cards[id]||0),0)
@@ -29,7 +29,7 @@ function themeButton(night){
 }
 function nav(){
  const night = document.documentElement.dataset.theme === 'dark'
- $('aside').innerHTML=`<div class="brand"><img src="blossom.svg" alt="">Riftfolio${themeButton(night)}</div>
+ $('aside').innerHTML=`<div class="brand"><img src="blossom.svg" alt="">Riftcards${themeButton(night)}</div>
  ${btn('home','Collection','library',page==='home'?'active':'')}
  ${btn('decks','Decks','layers',page==='decks'?'active':'')}
  <section><h4>My decks ${small('new','plus','Create deck')}</h4>
@@ -45,6 +45,7 @@ function render(){
  $('main').innerHTML=`
  ${catalog||pick||d?btn(catalog?'home':pick?'deck:'+deck:'decks',catalog?'Collection':pick?esc(d.name):'Decks','arrow-left','back'):''}
  <header class="pageTitle"><h1>${home?'Collection':overview?'Decks':pick||catalog?'Add cards':esc(d.name)}</h1>
+ ${home||catalog?btn('importCards','Import cards','upload','border'):''}
  ${home||overview?btn('importList','Import deck','upload','border'):page==='deck'&&d.target?btn('review','Check list','list','border'):''}
  ${overview?btn('new','New deck','plus','primary'):catalog||pick?btn(catalog?'home':'deck:'+deck,'Done','check','primary'):(d?small('rename','pencil','Rename deck')+small('delete','trash-2','Delete deck'):'')+btn(d?'pick':'catalog','Add cards','plus','primary')}</header>
  ${home?'<div class="stats">'+stats.map(([n,v,l])=>`<div><i>${icon(n)}</i><div><b>${v}</b>${l}</div></div>`).join('')+'</div>':''}
@@ -97,19 +98,19 @@ function detail(id){
  const c=byId.get(id)
  openBox(c.name,`<p>${esc(c.set)} · ${esc(c.code.toUpperCase())} · ${c.type}</p><div class="detail">${img(id)}<div><div class="row">Owned ${step(id,-1)}</div><p>${free(id)} available · ${used(id)} in decks</p><h4>Deck assignments</h4>${db.decks.map((d,i)=>'<div class="row">'+esc(d.name)+step(id,i)+'</div>').join('')}${btn('new:'+id,'New deck','plus','sub')}</div></div>`)
 }
-function importList(){
- openBox('Import deck list',`<div id="importer">
- <input id="deckName" placeholder="Deck name" aria-label="Deck name" maxlength="48">
- <p>Paste one card per line or load a text file. All sections count toward the total, including the sideboard.</p>
- <textarea aria-label="Deck list" placeholder="3 Ahri - Alluring&#10;2x Yasuo - Remorseful&#10;1 OGN-030"></textarea>
+function importList(collection=false){
+ openBox(collection?'Import cards':'Import deck list',`<div id="importer">
+ ${collection?'':'<input id="deckName" placeholder="Deck name" aria-label="Deck name" maxlength="48">'}
+ <p>Paste one card per line or load a text file. ${collection?'Quantities add to what you own. Use a card code to specify a printing.':'All sections count toward the total, including the sideboard.'}</p>
+ <textarea aria-label="${collection?'Card list':'Deck list'}" placeholder="3 Ahri - Alluring&#10;2x Yasuo - Remorseful&#10;1 OGN-030"></textarea>
  <input type="file" accept=".txt,text/plain" hidden>
- <div class="row">${btn('loadList','Load .txt','upload')}${btn('preview','Check availability','check','primary')}</div>
+ <div class="row">${btn('loadList','Load .txt','upload')}${btn('preview',collection?'Preview import':'Check availability','check','primary')}</div>
  <div id="report"></div></div>`)
  const file=$('#importer input[type=file]')
  file.onchange=async()=>{
   if(!file.files.length)return
   $('textarea').value=await file.files[0].text()
-  if(!$('#deckName').value)$('#deckName').value=file.files[0].name.replace(/\.txt$/i,'')
+  if(!collection&&!$('#deckName').value)$('#deckName').value=file.files[0].name.replace(/\.txt$/i,'')
   preview()
  }
  $('textarea').oninput=()=>$('#report').replaceChildren()
@@ -125,10 +126,47 @@ function report(target,current){
  <p>Only free copies will be assigned. The full list stays saved for later checks.</p>
  ${btn(current?'fill':'createList',current?'Assign available ('+sum(additions)+')':'Create deck with '+cardCount(sum(additions)),'plus','primary','',!!current&&!sum(additions))}`
 }
+function collectionPreview(rows){
+ const reportBox=$('#report')
+ const choices=rows.map(({options,qty},i)=>{
+  if(options.length===1)return ''
+  const name=esc(options[0].name)
+  return `<p>${qty} × ${name}</p><select aria-label="Printing for ${name}" data-row="${i}">
+   ${options.map(c=>`<option value="${c.id}">${esc(c.code.toUpperCase())} · ${esc(c.set)} · ${db.owned[c.id]||0} owned</option>`).join('')}
+   </select>`
+ }).join('')
+ reportBox.innerHTML=(choices?'<p>Review the selected printings for these cards.</p>'+choices:'')+'<div id="changes"></div>'
+ function update(){
+  const additions={}
+  rows.forEach(({options,qty},i)=>{
+   const id=reportBox.querySelector('[data-row="'+i+'"]')?.value || options[0].id
+   additions[id]=(additions[id]||0)+qty
+  })
+  const count=sum(additions)
+  $('#changes').innerHTML=`<p>Adding ${cardCount(count)} to your collection. Deck assignments stay the same.</p>
+   <table><thead><tr><th>Card</th><th>Owned</th><th>Adding</th><th>After</th></tr></thead><tbody>
+   ${Object.entries(additions).map(([id,n])=>{
+    const c=byId.get(id), owned=db.owned[id]||0
+    return `<tr><td>${esc(c.name)}<small>${esc(c.code.toUpperCase())}</small></td><td>${owned}</td><td class="available">+${n}</td><td>${owned+n}</td></tr>`
+   }).join('')}</tbody></table>
+   <p>Collection total after import: ${sum(db.owned)+count}</p>
+   ${btn('confirmCards','Add '+cardCount(count),'plus','primary')}`
+  $('#changes button').onclick=()=>{
+   for(const [id,n] of Object.entries(additions))db.owned[id]=(db.owned[id]||0)+n
+   save()
+   go('home')
+  }
+ }
+ reportBox.querySelectorAll('select').forEach(el=>el.onchange=update)
+ update()
+}
 function preview(){
- const {target,errors}=parseList($('textarea').value,lookupIndex)
- $('#report').innerHTML=errors.length?'<p role="alert">Fix these lines before importing.</p>'+errors.map(esc).join('<br>'):sum(target)?report(target):'<p>Enter at least one card.</p>'
- $('#report').scrollIntoView({block:'nearest'})
+ const text=$('textarea').value
+ const {target,rows,errors}=$('#deckName')?parseList(text,lookupIndex):parseCollection(text,cards)
+ if(errors.length)$('#report').innerHTML='<p role="alert">Fix these lines before importing.</p>'+errors.map(esc).join('<br>')
+ else if(rows?.length)collectionPreview(rows)
+ else $('#report').innerHTML=target&&sum(target)?report(target):'<p>Enter at least one card.</p>'
+ $('#report').scrollIntoView({block:'start'})
 }
 
 function go(p,i=-1){
@@ -141,6 +179,7 @@ document.onclick=e=>{
  const [a,id,index]=button.dataset.a.split(':')
  const d=db.decks[deck]
  switch(a){
+ case 'importCards':return importList(true)
  case 'importList':return importList()
  case 'loadList':return $('#importer input[type=file]').click()
  case 'preview':return preview()
@@ -210,7 +249,7 @@ document.onclick=e=>{
  openBox('Settings','<p>Your collection is stored in this browser. Export a backup before clearing browser data.</p>'+btn('export','Export backup','download')+btn('import','Restore backup','upload')+'<input hidden type="file" accept=".json"><p>Card data from Riftcodex. Artwork © Riot Games. Unofficial fan project.</p>');return
  case 'export':{
  const link=document.createElement('a')
- link.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));link.download='riftfolio.json';link.click();return}
+ link.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));link.download='riftcards.json';link.click();return}
  case 'import':{
  const file=$('dialog input')
  file.onchange=async()=>{

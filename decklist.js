@@ -15,8 +15,8 @@ export function catalogIndex(cards) {
   return {lookup, groups}
 }
 
-export function parseList(text, {lookup, groups}) {
-  const target = {}, errors = []
+function readLines(text, resolve) {
+  const errors = []
   text.split(/\r?\n/).forEach((raw,i)=>{
     let line = raw.replace(/\/\/.*$/, '').trim()
     if (!line || /^#/.test(line) || /^\[?(legends?|champions?|chosen champion|main(?:\s*deck)?|deck|battlefields?|runes?|rune deck|side(?:board)?|units?|spells?|gear)\]?(?:\s*\(\d+\))?:?$/i.test(line)) return
@@ -24,14 +24,22 @@ export function parseList(text, {lookup, groups}) {
     const suffix = !prefix && line.match(/\s+[x×](\d+)$/i)
     const qty = Number(prefix?.[1] ?? suffix?.[1] ?? 1)
     line = line.slice(prefix?.[0].length || 0, suffix ? suffix.index : undefined).trim()
+    if (!Number.isSafeInteger(qty) || qty<1 || qty>9999 || /^-\d/.test(line) || !resolve(line,qty)) {
+      errors.push('Line '+(i+1)+' · '+raw)
+    }
+  })
+  return errors
+}
+
+export function parseList(text, {lookup, groups}) {
+  const target = {}
+  const errors = readLines(text, (line,qty)=>{
     const name = line.replace(/\s+(?:[([][a-z]{2,4}[)\]]\s*#?\d*[a-z*]*|[([]?[a-z]{2,4}-\d+[a-z*]*(?:-\d+)?[)\]]?)$/i,'')
     const group = groups.get(lookup.get(normalize(line)) ?? lookup.get(normalize(name)))
-    if (!group || !Number.isSafeInteger(qty) || qty<1 || qty>9999 || /^-\d/.test(line)) {
-      errors.push('Line '+(i+1)+' · '+raw)
-      return
-    }
+    if (!group) return false
     const id = group[0].id
     target[id] = (target[id] || 0) + qty
+    return true
   })
   return {target, errors}
 }
@@ -55,4 +63,36 @@ export function compare(target, db, index, byId, current) {
     return {name,qty,assigned,available:qty-assigned-remaining,busy,missing:remaining-busy,sources}
   })
   return {rows,additions}
+}
+
+// Collection imports preserve individual printings, including starred codes.
+export function parseCollection(text, cards) {
+  const names = new Map(), codes = new Map(), rows = new Map()
+  function add(map,key,card) {
+    if (!map.has(key)) map.set(key,[])
+    map.get(key).push(card)
+  }
+  for (const c of cards) {
+    add(names,normalize(c.name),c)
+    const code = c.code.toLowerCase()
+    add(codes,code,c)
+    if (code.split('-').length===3) add(codes,code.slice(0,code.lastIndexOf('-')),c)
+  }
+  const errors = readLines(text,(line,qty)=>{
+    const cleaned = line.toLowerCase().replace(/\(([a-z]{2,4})\)\s*#?(\d+[a-z*]*)$/,'$1-$2')
+    const suffix = cleaned.match(/(?:^|\s)[[(]?([a-z]{2,4}-[a-z]*\d+[a-z*]*(?:-\d+)?)[\])]?$/i)
+    let options
+    if (suffix) {
+      const title = normalize(cleaned.slice(0,suffix.index))
+      options = codes.get(suffix[1])?.filter(c=>!title || [normalize(c.name),normalize(base(c.name))].includes(title))
+    } else {
+      options = names.get(normalize(line))
+    }
+    if (!options?.length) return false
+    const key = options.map(c=>c.id).join(',')
+    if (!rows.has(key)) rows.set(key,{options,qty:0})
+    rows.get(key).qty += qty
+    return true
+  })
+  return {rows:[...rows.values()],errors}
 }

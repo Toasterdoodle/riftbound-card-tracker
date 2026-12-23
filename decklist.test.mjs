@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {catalogIndex,parseList,compare} from './decklist.js'
+import {catalogIndex,parseList,parseCollection,compare} from './decklist.js'
 const cards=[
  {id:'a',name:'Ahri - Alluring',code:'ogn-066-298'},
  {id:'b',name:'Ahri - Alluring (Alternate Art)',code:'ogn-066a-298'}
@@ -24,4 +24,14 @@ test('assign free printings once and retain the shortfall',()=>{
  assert.deepEqual(compare(target,db,index,byId,current).additions,{})
  db.decks[0].cards.a--
  assert.deepEqual(compare(target,db,index,byId,current).additions,{a:1})
+})
+
+test('collection imports combine repeats and keep alternate printings separate',()=>{
+ const result=parseCollection('2x Ahri, Alluring\nOGN-066 x2\n3 Ahri - Alluring (OGN) 066a\n1 OGN-066a-298',cards)
+ assert.deepEqual(result.errors,[])
+ assert.deepEqual(result.rows,[{options:[cards[0]],qty:4},{options:[cards[1]],qty:4}])
+})
+test('collection imports flag invalid quantities and mismatched codes',()=>{
+ const {errors}=parseCollection('0 Ahri - Alluring\nUnknown\n2 Ahri - Alluring OGN-777\nYasuo OGN-066',cards)
+ assert.equal(errors.length,4)
 })

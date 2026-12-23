@@ -1,4 +1,4 @@
-# Riftfolio
+# Riftcards
 
 [Open the tracker](https://toasterdoodle.github.io/riftbound-card-tracker/)
 

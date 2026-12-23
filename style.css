@@ -54,7 +54,8 @@ select{font-weight:500}
 .square{width:35px;height:34px;justify-content:center;padding:0;border-radius:6px}
 .grid,.decks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:25px 19px}
 .card{display:block;padding:0;width:100%;text-align:left;font-size:15px;font-weight:700;letter-spacing:-.25px}
-.card img,.detail img{width:100%;aspect-ratio:744/1039;display:block;border-radius:5.6% / 4%;background:#f2e1e6;box-shadow:0 2px 5px #63163622;transition:transform .18s}
+.card img,.detail img{width:100%;aspect-ratio:auto 744/1039;display:block;border-radius:5.6% / 4%;background:#f2e1e6;box-shadow:0 2px 5px #63163622;transition:transform .18s}
+.card img.battlefield,.detail img.battlefield{aspect-ratio:auto 1039/744;border-radius:4% / 5.6%}
 .card:hover img{transform:translateY(-3px)}
 .card span{display:block;margin:11px 1px 5px}
 .counts{font-size:12px;justify-content:space-between;color:var(--muted);font-weight:500;gap:2px}
