@@ -1,0 +1,9 @@
+{
+  "dependencies": {
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "lucide-static": "^1.95.0"
+  },
+  "scripts": {
+    "start": "python3 -m http.server 5173 --bind 127.0.0.1"
+  }
+}
