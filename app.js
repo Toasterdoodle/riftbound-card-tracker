@@ -12,7 +12,12 @@ const $=s=>document.querySelector(s), modal=$('dialog')
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const icon=n=>n?'<svg aria-hidden="true"><use href="assets/icons.svg#'+n+'"/></svg>':''
 const btn=(action,label,n='',cls='',title='',disabled=false)=>`<button data-a="${action}" class="${cls}" ${title?'aria-label="'+title+'" title="'+title+'"':''} ${disabled?'disabled':''}>${icon(n)}${label}</button>`
-const img=id=>`<img class="${byId.get(id).type==='Battlefield'?'battlefield':''}" loading="lazy" alt="${esc(byId.get(id).name)}" src="${sample.includes(id)?'art/'+id+'.jpg':esc(byId.get(id).img)}">`
+function img(id){
+ const card=byId.get(id)
+ const src=sample.includes(id)?'art/'+id+'.jpg':card.img
+ const image=`<img loading="lazy" alt="${esc(card.name)}" src="${esc(src)}">`
+ return card.type==='Battlefield'?`<picture class="battlefield">${image}</picture>`:image
+}
 const cardCount=n=>n+' card'+(n===1?'':'s')
 const sum=obj=>Object.values(obj).reduce((a,b)=>a+b,0)
 const used=id=>db.decks.reduce((n,d)=>n+(d.cards[id]||0),0)
