@@ -1,3 +1,7 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="blossom.svg"><title>Riftfolio · Riftbound Collection</title>
+<script>
+  document.documentElement.dataset.theme = localStorage.getItem('riftfolio-theme')
+    || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+</script>
 <link rel="stylesheet" href="style.css">
 <body><aside></aside><main></main><dialog></dialog><script type="module" src="app.js"></script></body></html>

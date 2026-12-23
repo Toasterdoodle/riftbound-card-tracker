@@ -21,7 +21,8 @@ let page='home',deck=-1,q='',filter=0,sort='Recently added',filters={},list=fals
 const tabs=['All cards','Available','In decks','Unassigned']
 const small=(a,n,t,disabled)=>btn(a,'',n,'square',t,disabled)
 function nav(){
- $('aside').innerHTML=`<div class="brand"><img src="blossom.svg" alt="">Riftfolio</div>
+ const night = document.documentElement.dataset.theme === 'dark'
+ $('aside').innerHTML=`<div class="brand"><img src="blossom.svg" alt="">Riftfolio${small('theme',night?'sun':'moon',night?'Switch to light mode':'Switch to dark mode')}</div>
  ${btn('home','Collection','library',page==='home'?'active':'')}
  ${btn('decks','Decks','layers',page==='decks'?'active':'')}
  <section><h4>My decks ${small('new','plus','Create deck')}</h4>
@@ -148,6 +149,13 @@ document.onclick=e=>{
  const {additions}=compare(d.target,db,lookupIndex,byId,d)
  for(const [id,n] of Object.entries(additions))d.cards[id]=(d.cards[id]||0)+n
  save();return go('deck',deck)}
+ case 'theme':{
+ const root=document.documentElement
+ root.dataset.theme=root.dataset.theme==='dark'?'light':'dark'
+ localStorage.setItem('riftfolio-theme',root.dataset.theme)
+ nav()
+ $('[data-a=theme]').focus({preventScroll:true})
+ return}
  case 'close':return modal.close()
  case 'home':case 'catalog':case 'decks':return go(a)
  case 'deck':return go(a,+id)
