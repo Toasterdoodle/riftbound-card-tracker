@@ -1,5 +1,5 @@
-import {catalogIndex,parseList,parseCollection,compare} from './decklist.js?v=bulk'
-const cards=await (await fetch('cards.json')).json()
+import {catalogIndex,parseList,parseCollection,compare} from './decklist.js?v=radiance'
+const cards=await (await fetch('cards.json?v=radiance')).json()
 const lookupIndex=catalogIndex(cards)
 const byId=new Map(cards.map(c=>[c.id,c]))
 const sample='ogn-066 ogn-076 ogn-030 ogs-006 ogn-164 ogn-243 ogn-193 ogn-078 ogn-197 ogn-041 ogn-119 ogn-205 ogn-202 ogs-014 ogn-240 ogn-027 ogn-162 ogn-151 ogn-121 ogn-158'.split(' ').map(code=>cards.find(c=>c.code.startsWith(code+'-')).id)
@@ -246,7 +246,7 @@ document.onclick=e=>{
  case 'reset':
  if(confirm('Clear the entire sample collection, including any changes you made?')){db={owned:{},decks:[]};save();go('home')}return
  case 'settings':
- openBox('Settings','<p>Your collection is stored in this browser. Export a backup before clearing browser data.</p>'+btn('export','Export backup','download')+btn('import','Restore backup','upload')+'<input hidden type="file" accept=".json"><p>Card data from Riftcodex. Artwork © Riot Games. Unofficial fan project.</p>');return
+ openBox('Settings','<p>Your collection is stored in this browser. Export a backup before clearing browser data.</p>'+btn('export','Export backup','download')+btn('import','Restore backup','upload')+'<input hidden type="file" accept=".json"><p>Card data from Riftcodex and the Riftbound card gallery. Artwork © Riot Games. Unofficial fan project.</p>');return
  case 'export':{
  const link=document.createElement('a')
  link.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));link.download='riftcards.json';link.click();return}

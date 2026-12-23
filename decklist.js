@@ -20,7 +20,7 @@ function readLines(text, resolve) {
   text.split(/\r?\n/).forEach((raw,i)=>{
     let line = raw.replace(/\/\/.*$/, '').trim()
     if (!line || /^#/.test(line) || /^\[?(legends?|champions?|chosen champion|main(?:\s*deck)?|deck|battlefields?|runes?|rune deck|side(?:board)?|units?|spells?|gear)\]?(?:\s*\(\d+\))?:?$/i.test(line)) return
-    const prefix = line.match(/^(\d+)\s*(?:[x×]\s*|\s+)/i)
+    const prefix = line.match(/^(\d+)(?:[x×]\s*|\s+[x×]\s+|\s+)/i)
     const suffix = !prefix && line.match(/\s+[x×](\d+)$/i)
     const qty = Number(prefix?.[1] ?? suffix?.[1] ?? 1)
     line = line.slice(prefix?.[0].length || 0, suffix ? suffix.index : undefined).trim()

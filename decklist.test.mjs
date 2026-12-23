@@ -35,3 +35,21 @@ test('collection imports flag invalid quantities and mismatched codes',()=>{
  const {errors}=parseCollection('0 Ahri - Alluring\nUnknown\n2 Ahri - Alluring OGN-777\nYasuo OGN-066',cards)
  assert.equal(errors.length,4)
 })
+
+import {readFileSync} from 'node:fs'
+const catalog = JSON.parse(readFileSync(new URL('./cards.json',import.meta.url)))
+
+test('X in Xin Zhao is preserved with or without a quantity marker',()=>{
+ const text='3 Xin Zhao, Vigilant\n2x Xin Zhao - Vigilant\n1 x Xin Zhao, Vigilant'
+ const result=parseCollection(text,catalog)
+ assert.deepEqual(result.errors,[])
+ assert.equal(result.rows[0].options[0].code,'sfd-176-221')
+ assert.equal(result.rows[0].qty,6)
+ assert.deepEqual(Object.values(parseList(text,catalogIndex(catalog)).target),[6])
+})
+
+test('tokens, Radiance cards and full legend names resolve to catalog entries',()=>{
+ const result=parseCollection('Buff\nBird\nAmateur Demolitionist\nEkko, Boy Who Shattered Time',catalog)
+ assert.deepEqual(result.errors,[])
+ assert.deepEqual(result.rows.map(row=>row.options[0].code),['unl-t04','unl-t02','rad-001-167','rad-139-167'])
+})
