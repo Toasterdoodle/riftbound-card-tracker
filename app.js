@@ -20,9 +20,16 @@ const free=id=>(db.owned[id]||0)-used(id)
 let page='home',deck=-1,q='',filter=0,sort='Recently added',filters={},list=false,limit=40
 const tabs=['All cards','Available','In decks','Unassigned']
 const small=(a,n,t,disabled)=>btn(a,'',n,'square',t,disabled)
+// Keep the theme control independent of cached versions of the icon sprite.
+function themeButton(night){
+ const shape = night
+   ? '<circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4L19 5"/>'
+   : '<path d="M21 13A9 9 0 1 1 11 3a7 7 0 0 0 10 10Z"/>'
+ return btn('theme','<svg aria-hidden="true" viewBox="0 0 24 24">'+shape+'</svg>','','square',night?'Switch to light mode':'Switch to dark mode')
+}
 function nav(){
  const night = document.documentElement.dataset.theme === 'dark'
- $('aside').innerHTML=`<div class="brand"><img src="blossom.svg" alt="">Riftfolio${small('theme',night?'sun':'moon',night?'Switch to light mode':'Switch to dark mode')}</div>
+ $('aside').innerHTML=`<div class="brand"><img src="blossom.svg" alt="">Riftfolio${themeButton(night)}</div>
  ${btn('home','Collection','library',page==='home'?'active':'')}
  ${btn('decks','Decks','layers',page==='decks'?'active':'')}
  <section><h4>My decks ${small('new','plus','Create deck')}</h4>
