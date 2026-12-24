@@ -197,3 +197,5 @@ dialog{background:#fffbfc}
 
 dialog form input{flex:1 1 0;width:0}
 dialog form button[data-a="submit"]{flex:0 0 96px;display:grid;place-items:center;padding:0;height:42px}
+.exportActions{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-top:14px}
+.exportActions a{color:inherit;font-weight:600}

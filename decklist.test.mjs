@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {catalogIndex,parseList,parseCollection,compare,inventory} from './decklist.js'
+import {catalogIndex,parseList,parseCollection,compare,inventory,massEntry} from './decklist.js'
 const cards=[
  {id:'a',name:'Ahri - Alluring',code:'ogn-066-298'},
  {id:'b',name:'Ahri - Alluring (Alternate Art)',code:'ogn-066a-298'}
@@ -73,4 +73,17 @@ test('imports include unavailable copies without negative availability',()=>{
  assert.deepEqual(inventory(db).missing,{a:4})
  assert.deepEqual(compare({a:3},db,index,byId,current).planned,{})
  assert.deepEqual(compare({a:3},{owned:{},decks:[]},index,byId).planned,{a:3})
+})
+test('Mass Entry exports net shortages across decks and keeps variants separate',()=>{
+ const {missing}=inventory({owned:{a:1},decks:[{cards:{a:2}},{cards:{a:1,b:1}}]})
+ const {text,links}=massEntry(missing,byId)
+ assert.equal(text,'2 Ahri, Alluring [OGN]\n1 Ahri, Alluring (Alternate Art) [OGN]')
+ assert.equal(links.length,1)
+ assert.equal(new URL(links[0]).searchParams.get('c'),text.replace('\n','||'))
+})
+test('long Mass Entry lists split at card boundaries without losing special characters',()=>{
+ const catalog=new Map(Array.from({length:100},(_,i)=>[String(i),{name:'A & B #'+i,code:'ogs-001-024'}]))
+ const {text,links}=massEntry(Object.fromEntries([...catalog.keys()].map(id=>[id,1])),catalog)
+ assert.ok(links.length>1 && links.every(url=>url.length<=1800))
+ assert.equal(links.flatMap(url=>new URL(url).searchParams.get('c').split('||')).join('\n'),text)
 })

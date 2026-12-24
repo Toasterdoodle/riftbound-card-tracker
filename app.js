@@ -1,4 +1,4 @@
-import {catalogIndex,parseList,parseCollection,compare,inventory} from './decklist.js?v=planning'
+import {catalogIndex,parseList,parseCollection,compare,inventory,massEntry} from './decklist.js?v=massentry'
 const cards=await (await fetch('cards.json?v=radiance')).json()
 const lookupIndex=catalogIndex(cards)
 const byId=new Map(cards.map(c=>[c.id,c]))
@@ -55,6 +55,7 @@ function render(){
  ${home||overview||page==='deck'?btn('missing','Missing cards ('+sum(stock.missing)+')','list','border'):''}
  ${home||catalog?btn('importCards','Import cards','upload','border'):''}
  ${home||overview?btn('importList','Import deck','upload','border'):page==='deck'&&d.target?btn('review','Check list','list','border'):''}
+ ${shortage&&sum(stock.missing)?btn('exportMissing','Export missing','download','primary'):''}
  ${shortage?btn('home','Collection','arrow-left','border'):overview?btn('new','New deck','plus','primary'):catalog||pick?btn(catalog?'home':'deck:'+deck,'Done','check','primary'):(d?small('rename','pencil','Rename deck')+small('delete','trash-2','Delete deck'):'')+btn(d?'pick':'catalog','Add cards','plus','primary')}</header>
  ${home?'<div class="stats">'+stats.map(([n,v,l])=>`<div><i>${icon(n)}</i><div><b>${v}</b>${l}</div></div>`).join('')+'</div>':''}
  ${overview?'<div class="decks">'+db.decks.map((x,i)=>btn('deck:'+i,(Object.keys(x.cards).length?img(Object.keys(x.cards)[0]):icon('box'))+esc(x.name)+'<small>'+cardCount(sum(x.cards))+'</small>')).join('')+btn('new','Create deck','plus')+'</div>':`
@@ -209,6 +210,22 @@ document.onclick=e=>{
  localStorage.setItem('riftfolio-theme',root.dataset.theme)
  nav()
  $('[data-a=theme]').focus({preventScroll:true})
+ return}
+ case 'exportMissing':{
+ const {text,links}=massEntry(stock.missing,byId)
+ openBox('Export missing cards',`<p>All ${cardCount(sum(stock.missing))} missing across all decks. Check printings and any unmatched names on TCGplayer.</p>
+ <textarea readonly aria-label="Missing cards for TCGplayer" rows="8">${esc(text)}</textarea>
+ <div class="exportActions">${btn('copyMissing','Copy list','','primary')}
+ ${links.map((url,i)=>`<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">TCGplayer Mass Entry${links.length>1?' ('+(i+1)+' of '+links.length+')':''} ↗</a>`).join('')}</div>
+ <p role="status">${links.length>1?'Open each link to cover the full list, or copy everything at once.':''}</p>`)
+ return}
+ case 'copyMissing':{
+ const field=modal.querySelector('textarea')
+ const status=modal.querySelector('[role=status]')
+ field.select()
+ Promise.resolve().then(()=>navigator.clipboard.writeText(field.value)).then(
+   ()=>status.textContent='List copied.',
+   ()=>status.textContent='List selected. Press Ctrl+C or ⌘C to copy.')
  return}
  case 'close':return modal.close()
  case 'missing':case 'home':case 'catalog':case 'decks':return go(a)

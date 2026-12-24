@@ -111,3 +111,26 @@ export function parseCollection(text, cards) {
   })
   return {rows:[...rows.values()],errors}
 }
+
+// Mass Entry uses double pipes between entries in share links.
+export function massEntry(missing, byId) {
+  const lines = Object.entries(missing).map(([id, qty]) => {
+    const {name, code} = byId.get(id)
+    const set = code.split('-')[0].toUpperCase()
+    return `${qty} ${name.replace(' - ', ', ')} [${set}]`
+  })
+  const base = 'https://www.tcgplayer.com/massentry?productline=' +
+    encodeURIComponent('Riftbound League of Legends Trading Card Game') + '&c='
+  const links = []
+  let url = base
+  for (const line of lines) {
+    const entry = encodeURIComponent(line)
+    if (url !== base && url.length + 2 + entry.length > 1800) {
+      links.push(url)
+      url = base
+    }
+    url += (url === base ? '' : '||') + entry
+  }
+  if (url !== base) links.push(url)
+  return {text: lines.join('\n'), links}
+}
