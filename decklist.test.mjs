@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {catalogIndex,parseList,parseCollection,compare} from './decklist.js'
+import {catalogIndex,parseList,parseCollection,compare,inventory} from './decklist.js'
 const cards=[
  {id:'a',name:'Ahri - Alluring',code:'ogn-066-298'},
  {id:'b',name:'Ahri - Alluring (Alternate Art)',code:'ogn-066a-298'}
@@ -52,4 +52,25 @@ test('tokens, Radiance cards and full legend names resolve to catalog entries',(
  const result=parseCollection('Buff\nBird\nAmateur Demolitionist\nEkko, Boy Who Shattered Time',catalog)
  assert.deepEqual(result.errors,[])
  assert.deepEqual(result.rows.map(row=>row.options[0].code),['unl-t04','unl-t02','rad-001-167','rad-139-167'])
+})
+
+test('shared demand uses each owned copy once and updates after edits',()=>{
+ const db={owned:{a:2,b:5},decks:[{cards:{a:2}},{cards:{a:1,c:3}}]}
+ assert.deepEqual(inventory(db),{assigned:2,demand:{a:3,c:3},missing:{a:1,c:3}})
+ db.owned.c=3
+ db.decks.shift()
+ assert.deepEqual(inventory(db).missing,{})
+ assert.equal(inventory(db).assigned,4)
+})
+
+test('imports include unavailable copies without negative availability',()=>{
+ const db={owned:{a:1,b:1},decks:[{cards:{a:3}}]}
+ const {planned,rows}=compare({a:3},db,index,byId)
+ assert.deepEqual(planned,{b:1,a:2})
+ assert.equal(rows[0].available,1)
+ const current={cards:planned}
+ db.decks.push(current)
+ assert.deepEqual(inventory(db).missing,{a:4})
+ assert.deepEqual(compare({a:3},db,index,byId,current).planned,{})
+ assert.deepEqual(compare({a:3},{owned:{},decks:[]},index,byId).planned,{a:3})
 })

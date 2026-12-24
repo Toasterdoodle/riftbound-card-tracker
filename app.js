@@ -1,4 +1,4 @@
-import {catalogIndex,parseList,parseCollection,compare} from './decklist.js?v=radiance'
+import {catalogIndex,parseList,parseCollection,compare,inventory} from './decklist.js?v=planning'
 const cards=await (await fetch('cards.json?v=radiance')).json()
 const lookupIndex=catalogIndex(cards)
 const byId=new Map(cards.map(c=>[c.id,c]))
@@ -20,8 +20,9 @@ function img(id){
 }
 const cardCount=n=>n+' card'+(n===1?'':'s')
 const sum=obj=>Object.values(obj).reduce((a,b)=>a+b,0)
-const used=id=>db.decks.reduce((n,d)=>n+(d.cards[id]||0),0)
-const free=id=>(db.owned[id]||0)-used(id)
+let stock
+const used=id=>stock.demand[id]||0
+const free=id=>Math.max(0,(db.owned[id]||0)-used(id))
 let page='home',deck=-1,q='',filter=0,sort='Recently added',filters={},list=false,limit=40
 const tabs=['All cards','Available','In decks','Unassigned']
 const small=(a,n,t,disabled)=>btn(a,'',n,'square',t,disabled)
@@ -33,6 +34,7 @@ function themeButton(night){
  return btn('theme','<svg aria-hidden="true" viewBox="0 0 24 24">'+shape+'</svg>','','square',night?'Switch to light mode':'Switch to dark mode')
 }
 function nav(){
+ stock=inventory(db)
  const night = document.documentElement.dataset.theme === 'dark'
  $('aside').innerHTML=`<div class="brand"><img src="blossom.svg" alt="">Riftcards${themeButton(night)}</div>
  ${btn('home','Collection','library',page==='home'?'active':'')}
@@ -44,21 +46,22 @@ function nav(){
 }
 function render(){
  nav()
- const d=db.decks[deck],home=page==='home',catalog=page==='catalog',overview=page==='decks',pick=page==='pick'
- const total=sum(db.owned),assigned=db.decks.reduce((s,x)=>s+sum(x.cards),0)
+ const d=db.decks[deck],home=page==='home',catalog=page==='catalog',shortage=page==='missing',overview=page==='decks',pick=page==='pick'
+ const total=sum(db.owned),assigned=stock.assigned
  const stats=[['layers',total,'Total cards'],['box',assigned,'In decks'],['check',total-assigned,'Available']]
  $('main').innerHTML=`
  ${catalog||pick||d?btn(catalog?'home':pick?'deck:'+deck:'decks',catalog?'Collection':pick?esc(d.name):'Decks','arrow-left','back'):''}
- <header class="pageTitle"><h1>${home?'Collection':overview?'Decks':pick||catalog?'Add cards':esc(d.name)}</h1>
+ <header class="pageTitle"><h1>${shortage?'Missing cards':home?'Collection':overview?'Decks':pick||catalog?'Add cards':esc(d.name)}</h1>
+ ${home||overview||page==='deck'?btn('missing','Missing cards ('+sum(stock.missing)+')','list','border'):''}
  ${home||catalog?btn('importCards','Import cards','upload','border'):''}
  ${home||overview?btn('importList','Import deck','upload','border'):page==='deck'&&d.target?btn('review','Check list','list','border'):''}
- ${overview?btn('new','New deck','plus','primary'):catalog||pick?btn(catalog?'home':'deck:'+deck,'Done','check','primary'):(d?small('rename','pencil','Rename deck')+small('delete','trash-2','Delete deck'):'')+btn(d?'pick':'catalog','Add cards','plus','primary')}</header>
+ ${shortage?btn('home','Collection','arrow-left','border'):overview?btn('new','New deck','plus','primary'):catalog||pick?btn(catalog?'home':'deck:'+deck,'Done','check','primary'):(d?small('rename','pencil','Rename deck')+small('delete','trash-2','Delete deck'):'')+btn(d?'pick':'catalog','Add cards','plus','primary')}</header>
  ${home?'<div class="stats">'+stats.map(([n,v,l])=>`<div><i>${icon(n)}</i><div><b>${v}</b>${l}</div></div>`).join('')+'</div>':''}
  ${overview?'<div class="decks">'+db.decks.map((x,i)=>btn('deck:'+i,(Object.keys(x.cards).length?img(Object.keys(x.cards)[0]):icon('box'))+esc(x.name)+'<small>'+cardCount(sum(x.cards))+'</small>')).join('')+btn('new','Create deck','plus')+'</div>':`
- ${home?'<div class="tabs"></div>':'<p>'+(catalog?'Browse the catalog and adjust how many copies you own.':pick?'Available copies for '+esc(d.name):cardCount(sum(d.cards))+' in this deck')+'</p>'}
+ ${home?'<div class="tabs"></div>':'<p>'+(shortage?cardCount(sum(stock.missing))+' missing across all decks. Counts are by printing. Select a card to update ownership.':catalog?'Browse the catalog and adjust how many copies you own.':pick?'Choose any card for '+esc(d.name)+'. Missing counts include all decks.':cardCount(sum(d.cards))+' in this deck. Missing counts include all decks.')+'</p>'}
  <div class="tools"><label>${icon('search')}<input type="search" value="${esc(q)}" placeholder="Search cards..." aria-label="Search cards"></label>
  ${btn('filters','Filters'+(Object.keys(filters).length?' ('+Object.keys(filters).length+')':''),'sliders-horizontal','border')}
- <label class="sort">${icon('arrow-down-up')}<select aria-label="Sort cards">${(catalog?['Name A–Z','Name Z–A','Most owned']:['Recently added','Name A–Z','Name Z–A','Most available','Most owned']).map(s=>'<option '+(sort===s?'selected':'')+'>'+s+'</option>').join('')}</select></label>
+ <label class="sort">${icon('arrow-down-up')}<select aria-label="Sort cards">${(catalog||pick||shortage?['Name A–Z','Name Z–A','Most owned','Most available']:['Recently added','Name A–Z','Name Z–A','Most available','Most owned']).map(s=>'<option '+(sort===s?'selected':'')+'>'+s+'</option>').join('')}</select></label>
  <div class="switch">${small('grid','layout-grid','Grid view')}${small('list','list','List view')}</div></div>
  <div id="items"></div>`}`
  if(!overview){
@@ -69,13 +72,13 @@ function render(){
 }
 function step(id,i){
  const n=(i<0?db.owned:db.decks[i].cards)[id]||0
- return `<div class="step">${small('dec:'+id+':'+i,'minus','Remove copy',n<=(i<0?used(id):0))}${n}${small('inc:'+id+':'+i,'plus','Add copy',i>=0&&!free(id))}</div>`
+ return `<div class="step">${small('dec:'+id+':'+i,'minus','Remove copy',n<=0)}${n}${small('inc:'+id+':'+i,'plus','Add copy')}</div>`
 }
 function results(){
  const catalog=page==='catalog',pick=page==='pick',inDeck=page==='deck'
- let rows=catalog?cards.slice():Object.keys(inDeck?db.decks[deck].cards:db.owned).reverse().map(id=>byId.get(id))
+ const shortage=page==='missing'
+ let rows=catalog||pick?cards.slice():Object.keys(shortage?stock.missing:inDeck?db.decks[deck].cards:db.owned).reverse().map(id=>byId.get(id))
  rows=rows.filter(c=>[c.name,c.code,c.set].join(' ').toLowerCase().includes(q.trim().toLowerCase())&&Object.entries(filters).every(([k,v])=>[c[k]].flat().includes(v)))
- if(pick)rows=rows.filter(c=>free(c.id)||db.decks[deck].cards[c.id])
  if(page==='home'){
  const groups=[rows,rows.filter(c=>free(c.id)),rows.filter(c=>used(c.id)),rows.filter(c=>!used(c.id))]
  $('.tabs').innerHTML=tabs.map((t,i)=>btn('tab:'+i,t+' <small>'+groups[i].length+'</small>','',filter===i?'selected':'')).join('')
@@ -88,12 +91,12 @@ function results(){
  $('#items').innerHTML='<div class="'+(list?'list':'grid')+'">'+rows.slice(0,limit).map(c=>{
  const id=c.id,n=free(id)
  return `<article>${btn('card:'+id,img(id)+'<span>'+esc(c.name)+'</span>','','card',esc(c.name))}
- ${catalog||list?'<small>'+esc(c.code.toUpperCase())+'</small>':''}
+ ${catalog||pick||shortage||list?'<small>'+esc(c.code.toUpperCase())+'</small>':''}
  ${list&&!catalog?'<div class="assignments">'+(db.decks.filter(d=>d.cards[id]).map(d=>esc(d.name)+' × '+d.cards[id]).join('<br>')||'Unassigned')+'</div>':''}
  ${catalog||pick||inDeck?step(id,deck):''}
- ${catalog?'':`<div class="counts"><span>${db.owned[id]} owned</span><em class="${n?'':'full'}">${n?n+' available':'All in decks'}</em></div>`}
+ ${catalog?'':`<div class="counts"><span>${db.owned[id]||0} owned</span><em class="${stock.missing[id]?'missing':n?'':'full'}">${stock.missing[id]?stock.missing[id]+' missing':n?n+' available':used(id)?'All in decks':'0 available'}</em></div>`}
  </article>`
- }).join('')+'</div>'+(rows.length>limit?btn('more','Show more','','border more'):'')+(rows.length?'':'<center>No matching cards'+(q||Object.keys(filters).length||filter?btn('clear','Clear filters'):btn('catalog','Add to collection','plus'))+'</center>')
+ }).join('')+'</div>'+(rows.length>limit?btn('more','Show more','','border more'):'')+(shortage&&!sum(stock.missing)?'<center>All deck requests are covered.</center>':rows.length?'':'<center>No matching cards'+(q||Object.keys(filters).length||filter?btn('clear','Clear filters'):inDeck?btn('pick','Add cards','plus'):btn('catalog','Add to collection','plus'))+'</center>')
 }
 function openBox(title,body){
  modal.innerHTML='<header><h2>'+esc(title)+'</h2>'+small('close','x','Close')+'</header>'+body
@@ -101,7 +104,7 @@ function openBox(title,body){
 }
 function detail(id){
  const c=byId.get(id)
- openBox(c.name,`<p>${esc(c.set)} · ${esc(c.code.toUpperCase())} · ${c.type}</p><div class="detail">${img(id)}<div><div class="row">Owned ${step(id,-1)}</div><p>${free(id)} available · ${used(id)} in decks</p><h4>Deck assignments</h4>${db.decks.map((d,i)=>'<div class="row">'+esc(d.name)+step(id,i)+'</div>').join('')}${btn('new:'+id,'New deck','plus','sub')}</div></div>`)
+ openBox(c.name,`<p>${esc(c.set)} · ${esc(c.code.toUpperCase())} · ${c.type}</p><div class="detail">${img(id)}<div><div class="row">Owned ${step(id,-1)}</div><p>${free(id)} available · ${used(id)} requested · ${stock.missing[id]||0} missing</p><h4>Deck assignments</h4>${db.decks.map((d,i)=>'<div class="row">'+esc(d.name)+step(id,i)+'</div>').join('')}${btn('new:'+id,'New deck','plus','sub')}</div></div>`)
 }
 function importList(collection=false){
  openBox(collection?'Import cards':'Import deck list',`<div id="importer">
@@ -121,15 +124,15 @@ function importList(collection=false){
  $('textarea').oninput=()=>$('#report').replaceChildren()
 }
 function report(target,current){
- const {rows,additions}=compare(target,db,lookupIndex,byId,current)
+ const {rows,planned}=compare(target,db,lookupIndex,byId,current)
  const keys=[...(current?['assigned']:[]),'available','busy','missing']
  const labels={assigned:'In deck',available:'Available',busy:'Other decks',missing:'Missing'}
  return `<p>Matching all printings by name. Counts show how to cover the ${sum(target)} requested copies.</p>
  <table><thead><tr><th>Card</th>${keys.map(k=>'<th>'+labels[k]+'</th>').join('')}</tr></thead>
  <tbody>${rows.map(r=>`<tr><td>${r.qty} × ${esc(r.name)}${r.sources.length?'<small>Held by '+r.sources.map(s=>esc(s.name)+' × '+s.n).join(', ')+'</small>':''}</td>${keys.map(k=>'<td class="'+k+'">'+(r[k]||'–')+'</td>').join('')}</tr>`).join('')}</tbody>
  <tfoot><tr><th>Total</th>${keys.map(k=>'<th class="'+k+'">'+rows.reduce((n,r)=>n+r[k],0)+'</th>').join('')}</tr></tfoot></table>
- <p>Only free copies will be assigned. The full list stays saved for later checks.</p>
- ${btn(current?'fill':'createList',current?'Assign available ('+sum(additions)+')':'Create deck with '+cardCount(sum(additions)),'plus','primary','',!!current&&!sum(additions))}`
+ <p>The deck includes every requested copy. Cards in other decks also count toward the combined shortage.</p>
+ ${btn(current?'fill':'createList',current?'Add remaining ('+sum(planned)+')':'Create deck with '+cardCount(sum(planned)),'plus','primary','',!!current&&!sum(planned))}`
 }
 function collectionPreview(rows){
  const reportBox=$('#report')
@@ -175,7 +178,7 @@ function preview(){
 }
 
 function go(p,i=-1){
- page=p;deck=i;q='';filters={};sort=p==='catalog'?'Name A–Z':'Recently added';filter=0;limit=40;modal.close();render();window.scrollTo(0,0)
+ page=p;deck=i;q='';filters={};sort=['catalog','pick','missing'].includes(p)?'Name A–Z':'Recently added';filter=0;limit=40;modal.close();render();window.scrollTo(0,0)
 }
 function save(){localStorage.setItem(key,JSON.stringify(db))}
 document.onclick=e=>{
@@ -194,11 +197,11 @@ document.onclick=e=>{
  if(!name||db.decks.some(x=>x.name===name)){alert('Enter a unique deck name.');$('#deckName').focus();return}
  const {target,errors}=parseList($('textarea').value,lookupIndex)
  if(errors.length||!sum(target))return preview()
- db.decks.push({name,target,cards:compare(target,db,lookupIndex,byId).additions})
+ db.decks.push({name,target,cards:compare(target,db,lookupIndex,byId).planned})
  save();return go('deck',db.decks.length-1)}
  case 'fill':{
- const {additions}=compare(d.target,db,lookupIndex,byId,d)
- for(const [id,n] of Object.entries(additions))d.cards[id]=(d.cards[id]||0)+n
+ const {planned}=compare(d.target,db,lookupIndex,byId,d)
+ for(const [id,n] of Object.entries(planned))d.cards[id]=(d.cards[id]||0)+n
  save();return go('deck',deck)}
  case 'theme':{
  const root=document.documentElement
@@ -208,7 +211,7 @@ document.onclick=e=>{
  $('[data-a=theme]').focus({preventScroll:true})
  return}
  case 'close':return modal.close()
- case 'home':case 'catalog':case 'decks':return go(a)
+ case 'missing':case 'home':case 'catalog':case 'decks':return go(a)
  case 'deck':return go(a,+id)
  case 'pick':return go(a,deck)
  case 'tab':filter=+id;limit=40;return results()
@@ -219,11 +222,11 @@ document.onclick=e=>{
  case 'inc':case 'dec':{
  const i=+index,obj=i<0?db.owned:db.decks[i].cards
  const n=(obj[id]||0)+(a==='inc'?1:-1)
- if(n<(i<0?used(id):0)||i>=0&&a==='inc'&&!free(id))return
+ if(n<0)return
  if(n)obj[id]=n
  else delete obj[id]
  save()
- if(page==='home'||page==='deck')render()
+ if(page==='home'||page==='deck'||page==='missing')render()
  else {nav();results()}
  if(modal.open)detail(id)
  return}
@@ -235,7 +238,7 @@ document.onclick=e=>{
  if(a==='apply')modal.querySelectorAll('select').forEach(s=>{if(s.value)filters[s.id]=s.value})
  modal.close();limit=40;return render()
  case 'new':case 'rename':
- openBox(a==='new'?'New deck':'Rename deck','<form><input required maxlength="48" placeholder="Deck name" value="'+(a==='rename'?esc(d.name):'')+'">'+btn('submit',a==='new'?'Create deck':'Save','','primary')+'</form>')
+ openBox(a==='new'?'New deck':'Rename deck','<form><input required maxlength="48" placeholder="Deck name" value="'+(a==='rename'?esc(d.name):'')+'">'+btn('submit',a==='new'?'Create':'Save','','primary')+'</form>')
  $('form input').focus()
  $('form').onsubmit=ev=>{
  ev.preventDefault()
@@ -261,7 +264,7 @@ document.onclick=e=>{
  try{
  const data=JSON.parse(await file.files[0].text())
  const valid=obj=>obj?.constructor===Object&&Object.entries(obj).every(([id,n])=>byId.has(id)&&Number.isSafeInteger(n)&&n>0)
- if(!valid(data.owned)||!Array.isArray(data.decks)||!data.decks.every(x=>typeof x.name==='string'&&(!x.target||valid(x.target))&&valid(x.cards)&&Object.keys(x.cards).every(id=>data.owned[id]))||Object.keys(data.owned).some(id=>data.decks.reduce((s,x)=>s+(x.cards[id]||0),0)>data.owned[id]))throw Error()
+ if(!valid(data.owned)||!Array.isArray(data.decks)||!data.decks.every(x=>typeof x.name==='string'&&(!x.target||valid(x.target))&&valid(x.cards)))throw Error()
  if(confirm('Replace your collection with this backup?')){db=data;save();go('home')}
  }catch{alert('Unable to restore this backup.')}
  };file.click();return}

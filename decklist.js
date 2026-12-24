@@ -44,8 +44,22 @@ export function parseList(text, {lookup, groups}) {
   return {target, errors}
 }
 
+export function inventory({owned,decks}) {
+  const demand = {}, missing = {}
+  let assigned = 0
+  for (const deck of decks) {
+    for (const [id,n] of Object.entries(deck.cards)) demand[id]=(demand[id]||0)+n
+  }
+  for (const [id,n] of Object.entries(demand)) {
+    const covered = Math.min(n,owned[id]||0)
+    assigned += covered
+    if (covered<n) missing[id]=n-covered
+  }
+  return {demand,missing,assigned}
+}
+
 export function compare(target, db, index, byId, current) {
-  const additions = {}
+  const additions = {}, planned = {}
   const rows = Object.entries(target).map(([id,qty])=>{
     const name = base(byId.get(id).name)
     const group = index.groups.get(normalize(name))
@@ -53,16 +67,17 @@ export function compare(target, db, index, byId, current) {
     const assigned = Math.min(qty,current ? count(current) : 0)
     let remaining = qty-assigned
     for (const c of group) {
-      const free = (db.owned[c.id]||0)-db.decks.reduce((n,d)=>n+(d.cards[c.id]||0),0)
+      const free = Math.max(0,(db.owned[c.id]||0)-db.decks.reduce((n,d)=>n+(d.cards[c.id]||0),0))
       const take = Math.min(remaining,free)
-      if (take>0) additions[c.id]=take
+      if (take>0) additions[c.id]=planned[c.id]=take
       remaining-=take
     }
+    if (remaining) planned[id]=(planned[id]||0)+remaining
     const sources = db.decks.filter(d=>d!==current && count(d)).map(d=>({name:d.name,n:count(d)}))
     const busy = Math.min(remaining,sources.reduce((n,s)=>n+s.n,0))
     return {name,qty,assigned,available:qty-assigned-remaining,busy,missing:remaining-busy,sources}
   })
-  return {rows,additions}
+  return {rows,additions,planned}
 }
 
 // Collection imports preserve individual printings, including starred codes.

@@ -194,3 +194,6 @@ dialog{background:#fffbfc}
   .stats>div{width:33.33%;padding:0;justify-content:center;text-align:center}
  }
 }
+
+dialog form input{flex:1 1 0;width:0}
+dialog form button[data-a="submit"]{flex:0 0 96px;display:grid;place-items:center;padding:0;height:42px}
