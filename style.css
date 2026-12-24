@@ -66,6 +66,9 @@ body .battlefield img{
 }
 .card:hover > img,.card:hover .battlefield{transform:translateY(-3px)}
 .card span{display:block;margin:11px 1px 5px}
+.grid .card span{margin:10px 0 8px}
+.grid .counts{margin-top:8px}
+.grid .card span,.grid article > small,.grid .counts{margin-inline:9px}
 .counts{font-size:12px;justify-content:space-between;color:var(--muted);font-weight:500;gap:2px}
 em{font-style:normal;font-weight:650;font-size:11px;padding:4px 8px;color:var(--rose);background:#fbe2eb;border-radius:15px}
 .full{background:#e9e9f6;color:#62618b}
